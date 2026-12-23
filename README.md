@@ -29,7 +29,80 @@ SDDM theme was made with [Silent](https://github.com/uiriansan/SilentSDDM) cus I
 
 I think that's mostly it. Keep in mind that all of this stuff you should install yourself if you want to, in this repo you can find only dots or themes. Installation script will ask if you want to install SDDM or GRUB themes tho (doesn't check for installation)
 ###
-### Installation
+### Installation on NixOS
+
+The NixOS module enables Hyprland and configures Hyprlock authentication. The Home
+Manager module installs the themed desktop, fonts, and application dependencies
+for the chosen user. Use NixOS 26.11 with the matching Home Manager release and
+Hyprland 0.57 or newer.
+
+Add this input to your system flake and replace the path with your checkout.
+For a published revision containing these modules, use `github:DOMEHero/valhallaDots`.
+
+```nix
+inputs.valhallaDots.url = "path:/absolute/path/to/valhallaDots";
+inputs.valhallaDots.inputs.nixpkgs.follows = "nixpkgs";
+```
+
+In your host module, with `inputs` available and Home Manager already imported,
+replace `alice` with your username.
+
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.valhallaDots.nixosModules.default ];
+  valhallaDots.enable = true;
+
+  home-manager.users.alice = {
+    imports = [ inputs.valhallaDots.homeManagerModules.default ];
+    valhallaDots.enable = true;
+  };
+
+  # Optional greeter and boot menu
+  # valhallaDots.sddm.enable = true;
+  # valhallaDots.grub.enable = true; # Requires GRUB to be configured already
+  # valhallaDots.grub.fontSize = 36;
+}
+```
+
+For standalone Home Manager, import `inputs.valhallaDots.homeManagerModules.default`
+and set `valhallaDots.enable = true` in your home configuration. Apply it with
+`home-manager switch` as well as rebuilding the system. With a non-flake setup,
+import `nix/nixos.nix` and `nix/home.nix` directly from a local checkout.
+
+Move conflicting files such as an existing `~/.config/hypr/hyprland.lua` aside
+before the first activation. Run `sudo nixos-rebuild switch --flake .#your-host`
+from your **system flake** directory, then select **Hyprland** at login, or run
+`start-hyprland` from a TTY. Press **Super+Q** for Kitty, **Super+E** for Yazi,
+**Super+R** for Vicinae, and **Super+L** to lock the screen.
+
+These options go inside the Home Manager user configuration:
+
+```nix
+valhallaDots = {
+  waybarVariant = "1366x768"; # Also "1920x1080" (default) or "1280x720"
+  wallpaper = ./wallpaper.png; # Defaults to the bundled Valhalla artwork
+  weatherCity = "Shanghai"; # Omit to hide the weather widget
+  zed.enable = true; # Optional Zed package and settings
+  extraHyprlandConfig = ''
+    hl.config({ input = { kb_layout = "us,ru" } })
+  '';
+};
+```
+
+For weather, put your WeatherAPI key in
+`${XDG_CONFIG_HOME:-$HOME/.config}/valhalla/weather-api-key` and give the file mode
+`0600`. The script reads the key at runtime. To use the Valhalla theme with an
+existing Vicinae setup, select **Va-11 Hall-a** in Vicinae's **Set Theme** command.
+Browser and editor extensions listed above can be installed separately.
+On laptops that use brightnessctl's udev rules, add the desktop user to the
+`video` group if their screen brightness keys require backlight access.
+
+From the Valhalla checkout, `nix run path:$PWD#sddm-preview` opens the SDDM
+theme in test mode. The greeter layout is designed around a 1920×1080 display.
+For a Git-backed flake, include newly added files in Git before using `nix run .#sddm-preview`.
+
+### Installation on other distributions
 
     git clone https://github.com/happyzxzxz/valhallaDots
     cd valhallaDots
@@ -38,7 +111,7 @@ I think that's mostly it. Keep in mind that all of this stuff you should install
     ./install.sh
 Don't forget to change `~/.config/hypr/hyprland.conf` for your configuration
 
-### More about grub theme
+### Changing the GRUB font on other distributions
 It should work fine, but if your resolution is something else than **1920x1080** then you need to change font size:
 
     chmod +x changeFont.sh
