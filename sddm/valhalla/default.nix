@@ -2,68 +2,66 @@
   lib,
   stdenvNoCC,
   kdePackages,
-  writeText,
   makeWrapper,
-  symlinkJoin,
+  runCommand,
   gitRev ? "unknown",
-  theme ? "default",
-  theme-overrides ? {},
-  extraBackgrounds ? [],
-  # override the below to false if not on wayland (only matters for test script)
+  theme ? "valhalla",
+  theme-overrides ? { },
+  extraBackgrounds ? [ ],
   withWayland ? true,
   withLayerShellQt ? true,
-}: let
-  inherit (lib) cleanSource licenses;
-  inherit (lib) attrValues substring readFile concatStringsSep map;
-  inherit (lib.generators) toINI;
-  inherit (stdenvNoCC) mkDerivation;
+}:
 
-  propagatedBuildInputs = attrValues {
-    inherit (kdePackages) qtmultimedia qtsvg qtvirtualkeyboard;
-  };
-
-  sddm-wrapped = kdePackages.sddm.override {
-    extraPackages = propagatedBuildInputs;
-    inherit withLayerShellQt withWayland;
+let
+  qtPackages = with kdePackages; [
+    qtmultimedia
+    qtsvg
+    qtvirtualkeyboard
+  ];
+  sddm = kdePackages.sddm.override {
+    extraPackages =
+      qtPackages
+      ++ lib.optional withWayland kdePackages.qtwayland
+      ++ lib.optional withLayerShellQt kdePackages.layer-shell-qt;
   };
 in
-  mkDerivation (final: {
-    inherit propagatedBuildInputs;
+stdenvNoCC.mkDerivation (final: {
+  pname = "valhalla";
+  version = lib.substring 0 8 gitRev;
+  src = lib.cleanSource ./.;
+  propagatedBuildInputs = qtPackages;
+  dontWrapQtApps = true;
 
-    pname = "silent";
-    version = "${substring 0 8 gitRev}";
-    src = cleanSource ./.;
+  installPhase = ''
+    runHook preInstall
+    themeDir="$out/share/sddm/themes/valhalla"
+    mkdir -p "$themeDir"
+    cp -r LICENSE Main.qml metadata.desktop qmldir backgrounds components configs docs fonts icons "$themeDir/"
+    substituteInPlace "$themeDir/metadata.desktop" \
+      --replace-fail "ConfigFile=configs/valhalla.conf" "ConfigFile=configs/${theme}.conf"
+    substituteInPlace "$themeDir/components/LayoutSelector.qml" \
+      --replace-fail '/usr/share/sddm/flags/' 'file:${kdePackages.sddm.unwrapped}/share/sddm/flags/'
+    printf '%s\n' ${lib.escapeShellArg (lib.generators.toINI { } theme-overrides)} \
+      >> "$themeDir/configs/${theme}.conf"
+    ${lib.concatMapStringsSep "\n" (bg: ''cp ${bg} "$themeDir/backgrounds/"'') extraBackgrounds}
+    runHook postInstall
+  '';
 
-    dontWrapQtApps = true;
-
-    installPhase = let
-      basePath = "$out/share/sddm/themes/${final.pname}";
-      overrides = toINI {} theme-overrides;
-    in ''
-      mkdir -p ${basePath}
-      cp -r $src/* ${basePath}
-
-      substituteInPlace ${basePath}/metadata.desktop \
-        --replace-warn configs/default.conf configs/${theme}.conf
-
-      chmod +w ${basePath}/configs/${theme}.conf
-      echo '${overrides}' >> ${basePath}/configs/${theme}.conf
-
-      chmod -R +w ${basePath}/backgrounds
-      ${concatStringsSep "\n" (map (bg: "cp ${bg} ${basePath}/backgrounds/${bg.name}") extraBackgrounds)}
-    '';
-
-    passthru.test = symlinkJoin {
-      name = "test-sddm-silent";
-      paths = [sddm-wrapped];
-      nativeBuildInputs = [makeWrapper];
-      postBuild = ''
-        makeWrapper $out/bin/sddm-greeter-qt6 $out/bin/test-sddm-silent \
-          --suffix QML2_IMPORT_PATH ':' ${final.finalPackage}/share/sddm/themes/${final.pname}/components \
+  passthru.test =
+    runCommand "test-sddm-valhalla"
+      {
+        nativeBuildInputs = [ makeWrapper ];
+        meta.mainProgram = "test-sddm-valhalla";
+      }
+      ''
+        mkdir -p "$out/bin"
+        themeDir="${final.finalPackage}/share/sddm/themes/valhalla"
+        makeWrapper ${sddm}/bin/sddm-greeter-qt6 "$out/bin/test-sddm-valhalla" \
+          --prefix QML2_IMPORT_PATH : "$themeDir/components" \
           --set QT_IM_MODULE qtvirtualkeyboard \
-          --add-flags '--test-mode --theme ${final.finalPackage}/share/sddm/themes/${final.pname}'
+          --add-flag --test-mode --add-flag --theme --add-flag "$themeDir"
+        ln -s test-sddm-valhalla "$out/bin/test-sddm-silent"
       '';
-    };
 
-    meta.licenses = licenses.gpl3;
-  })
+  meta.license = lib.licenses.gpl3Plus;
+})

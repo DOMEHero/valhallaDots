@@ -9,10 +9,10 @@ terminal-height: "80%"
 
 # menu
 + boot_menu {
-    left = 90
-    top = 300
-    width = 827
-    height = 300
+    left = 5%
+    top = 28%
+    width = 43%
+    height = 28%
     item_font = "CyberpunkWaifus 42.pf2"
     item_color = "#808080"
     selected_item_color = "#FFFFFF"
@@ -26,8 +26,8 @@ terminal-height: "80%"
 
 # countdown
 + label {
-    left = 65
-    top = 970
+    left = 3%
+    top = 90%
     align = "left"
     id = "__timeout__"
     text = "Serving in %d seconds..."
